@@ -69,7 +69,9 @@ input,select,textarea{font-family:inherit;font-size:1rem}
 .filters{background:var(--cream);border-radius:24px;padding:14px 18px;margin:10px 0 18px;border:2px dashed #f3e2b3}
 .filters .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0}
 .filters .lbl{font-weight:900;color:#8a6d2b;margin-right:4px}
-.chip{padding:6px 14px;border-radius:999px;background:#fff;border:2px solid var(--blue);color:#27506f;font-weight:700;font-size:.88rem;transition:.15s}
+ .chip{padding:6px 14px;border-radius:999px;background:#fff;border:2px solid var(--blue);color:#27506f;font-weight:700;font-size:.88rem;transition:.15s}
+ .filters select{padding:7px 14px;border-radius:999px;border:2px solid var(--blue);background:#fff;color:#27506f;font:700 .9rem inherit;min-width:220px;max-width:100%}
+
 .chip.on{background:var(--blue)}
 .chip.f.on{background:var(--mint);border-color:var(--mint-d)}
 .q{flex:1;min-width:180px;padding:8px 14px;border-radius:999px;border:2px solid var(--pink);outline:none}
@@ -208,7 +210,7 @@ footer .adm{margin-top:12px;background:transparent;color:#a98c4a;font-weight:800
   <div class="panel-head"><h2>📖 Tài liệu Môn học</h2></div>
   <div class="filters">
    <div class="row"><input class="q" type="search" placeholder="🔍 Tìm tài liệu..."><button class="chip reset" type="button">↺ Xóa bộ lọc</button></div>
-   <div class="row"><span class="lbl">Môn học:</span><span id="fSubj"></span></div>
+   <div class="row"><label class="lbl" for="fSubj">Môn học:</label><select id="fSubj" data-k="subj"></select></div>
   </div>
   <div class="grid" id="g-tailieu"></div>
   <h2 class="sub-h">🔗 Tài liệu tham khảo theo môn học</h2>
@@ -220,7 +222,7 @@ footer .adm{margin-top:12px;background:transparent;color:#a98c4a;font-weight:800
   <div class="panel-head"><h2>🎥 Video Học phần (YouTube)</h2></div>
   <div class="filters">
    <div class="row"><input class="q" type="search" placeholder="🔍 Tìm video..."><button class="chip reset" type="button">↺ Xóa bộ lọc</button></div>
-   <div class="row"><span class="lbl">Môn học:</span><span id="fVSubj"></span></div>
+   <div class="row"><label class="lbl" for="fVSubj">Môn học:</label><select id="fVSubj" data-k="vsubj"></select></div>
   </div>
   <div class="grid" id="g-video"></div>
  </section>
@@ -315,6 +317,7 @@ footer .adm{margin-top:12px;background:transparent;color:#a98c4a;font-weight:800
 
 <script>
 const API_URL = "https://6b14403afcefbeb981f45857.mockapi.io/api/v1/record";
+const SUBJECT_API_URL = "https://6b14403afcefbeb981f45857.mockapi.io/api/v1/subject";
 const ADMIN_PASSWORD = "1234";
 
 const AGES = ["Nhà trẻ 3-36 tháng","Mẫu giáo bé 3-4 tuổi","Mẫu giáo nhỡ 4-5 tuổi","Mẫu giáo lớn 5-6 tuổi"];
@@ -364,6 +367,7 @@ const SAMPLES = [
 ];
 
 let items=[];
+let subjects=[];
 let state={age:"Tất cả",field:"Tất cả",subj:"Tất cả",vsubj:"Tất cả",tage:"Tất cả",q:""};
 let editingId=null;
 const $=s=>document.querySelector(s);
@@ -374,11 +378,11 @@ const safeUrl=u=>/^https?:\/\//i.test(String(u||"").trim())?String(u).trim():"#"
 const isAdmin=()=>sessionStorage.getItem("mt_admin")==="1";
 const isLogged=()=>!!LS.get("mt_session",null);
 function toast(t){const e=$("#toast");e.textContent=t;e.classList.add("show");clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove("show"),2800)}
-function allSubjects(){const extra=items.filter(i=>i.type==="monhoc").map(i=>i.title);return [...new Set([...BASE_SUBJECTS,...extra])]}
+function allSubjects(){return [...new Set([...BASE_SUBJECTS,...subjects.map(s=>s.title)])]}
 
 /* ---------- Dữ liệu API ---------- */
-async function apiRequest(method,id,data){
- const response=await fetch(API_URL+(id?"/"+encodeURIComponent(id):""),{
+async function apiRequest(method,id,data,endpoint=API_URL){
+ const response=await fetch(endpoint+(id?"/"+encodeURIComponent(id):""),{
   method,
   headers:{"Content-Type":"application/json"},
   ...(data?{body:JSON.stringify(data)}:{})
@@ -392,8 +396,15 @@ async function loadData(){
   if(!response.ok)throw new Error("API trả về lỗi "+response.status);
   const data=await response.json();
   const arr=Array.isArray(data)?data:(data.data||[]);
-  items=arr.map(x=>({id:String(x.id||""),type:x.type||"giaoan",title:x.title||"",age:x.age||"",field:x.field||"",subject:x.subject||"",desc:x.desc||"",content:x.content||"",url:x.url||"",date:x.date||"",author:x.author||"MinTou"}));
+  items=arr.filter(x=>x.type!=="monhoc").map(x=>({id:String(x.id||""),type:x.type||"giaoan",title:x.title||"",age:x.age||"",field:x.field||"",subject:x.subject||"",desc:x.desc||"",content:x.content||"",url:x.url||"",date:x.date||"",author:x.author||"MinTou"}));
  }catch(e){items=[];toast("Không tải được dữ liệu từ API. Hãy kiểm tra kết nối rồi tải lại trang.")}
+ try{
+  const response=await fetch(SUBJECT_API_URL);
+  if(!response.ok)throw new Error("API trả về lỗi "+response.status);
+  const data=await response.json();
+  const arr=Array.isArray(data)?data:(data.data||[]);
+  subjects=arr.map(x=>({id:String(x.id||""),title:x.title||"",desc:x.desc||"",date:x.date||"",author:x.author||"MinTou"}));
+ }catch(e){subjects=[];toast("Không tải được danh sách môn học. Hãy kiểm tra collection /subject trên API.")}
  renderAll();
 }
 
@@ -401,6 +412,13 @@ async function loadData(){
 function chips(el,list,key,cls){
  el.innerHTML=["Tất cả",...list].map(v=>`<button type="button" class="chip ${cls||""} ${state[key]===v?"on":""}" data-k="${key}" data-v="${esc(v)}">${esc(v)}</button>`).join(" ");
 }
+function selectFilter(el,list,key){
+ el.innerHTML=["Tất cả",...list].map(v=>`<option value="${esc(v)}"${state[key]===v?" selected":""}>${esc(v)}</option>`).join("");
+}
+document.addEventListener("change",e=>{
+ const select=e.target.closest("select[data-k]");
+ if(select){state[select.dataset.k]=select.value;renderAll()}
+});
 document.addEventListener("click",e=>{
  const c=e.target.closest(".chip[data-k]");
  if(c){state[c.dataset.k]=c.dataset.v;renderAll();return}
@@ -437,8 +455,8 @@ function renderRefs(){
  const refs=items.filter(i=>i.type==="thamkhao");
  $("#refs").innerHTML=subs.map(s=>{
   const list=refs.filter(r=>r.subject===s&&qMatch(r));
-  const subjItem=items.find(i=>i.type==="monhoc"&&i.title===s);
-  const tools=isAdmin()?`<span><button class="btn btn-mint" style="padding:5px 12px;font-size:.8rem" data-addref="${esc(s)}">＋ Tài liệu</button> ${subjItem?`<button class="btn btn-red" style="padding:5px 12px;font-size:.8rem" data-del="${esc(subjItem.id)}">🗑 Môn</button>`:""}</span>`:"";
+  const subjItem=subjects.find(i=>i.title===s);
+  const tools=isAdmin()?`<span><button class="btn btn-mint" style="padding:5px 12px;font-size:.8rem" data-addref="${esc(s)}">＋ Tài liệu</button> ${subjItem?`<button class="btn btn-cream" style="padding:5px 12px;font-size:.8rem" data-edit-subject="${esc(subjItem.id)}">✏️ Môn</button> <button class="btn btn-red" style="padding:5px 12px;font-size:.8rem" data-del-subject="${esc(subjItem.id)}">🗑 Môn</button>`:""}</span>`:"";
   const body=list.length?list.map(r=>`<div class="ref"><div><a href="${esc(safeUrl(r.url))}" target="_blank" rel="noopener">🔗 ${esc(r.title)}</a>${r.desc?`<small>${esc(r.desc)}</small>`:""}</div>${isAdmin()?`<span><button class="btn btn-cream" data-edit="${esc(r.id)}">✏️</button> <button class="btn btn-red" data-del="${esc(r.id)}">🗑</button></span>`:""}</div>`).join(""):`<div class="hint">Chưa có tài liệu tham khảo cho môn này.</div>`;
   return `<details class="subj" ${state.subj!=="Tất cả"?"open":""}><summary><span>📘 ${esc(s)} (${list.length})</span>${tools}</summary><div class="refs">${body}</div></details>`;
  }).join("")||`<div class="empty">Chưa có môn học.</div>`;
@@ -452,7 +470,8 @@ function refreshSubjSelects(){
 function renderAll(){
  const subs=allSubjects();
  chips($("#fAge"),AGES,"age");chips($("#fField"),FIELDS,"field","f");
- chips($("#fSubj"),subs,"subj");chips($("#fVSubj"),subs,"vsubj");chips($("#fTAge"),AGES,"tage");
+ selectFilter($("#fSubj"),subs,"subj");selectFilter($("#fVSubj"),subs,"vsubj");
+ chips($("#fTAge"),AGES,"tage");
  const by=t=>items.filter(i=>i.type===t);
  $("#cntGA").textContent=by("giaoan").length;
  $("#cntTL").textContent=by("tailieu").length;
@@ -505,6 +524,8 @@ document.addEventListener("click",e=>{
  let b;
  if(b=e.target.closest("[data-view]"))return viewItem(b.dataset.view);
  if(b=e.target.closest("[data-play]"))return playGame(b.dataset.play);
+ if(b=e.target.closest("[data-edit-subject]")){e.preventDefault();return openForm(b.dataset.editSubject,"monhoc")}
+ if(b=e.target.closest("[data-del-subject]")){e.preventDefault();return delSubject(b.dataset.delSubject)}
  if(b=e.target.closest("[data-edit]")){e.preventDefault();return openForm(b.dataset.edit)}
  if(b=e.target.closest("[data-del]")){e.preventDefault();return delItem(b.dataset.del)}
  if(b=e.target.closest("[data-addref]")){e.preventDefault();return openForm(null,"thamkhao",b.dataset.addref)}
@@ -586,6 +607,7 @@ $("#addSubjBtn").onclick=()=>openForm(null,"monhoc");
 $("#addRefBtn").onclick=()=>openForm(null,"thamkhao");
 
 /* ---------- Form thêm / sửa ---------- */
+let savingItem=false;
 function fillSel(el,list){el.innerHTML=list.map(v=>`<option>${esc(v)}</option>`).join("")}
 fillSel($("#aAge"),AGES);fillSel($("#aField"),FIELDS);
 function syncForm(){
@@ -606,10 +628,10 @@ function openForm(id,type,subject){
  $("#addForm").reset();$("#addMsg").textContent="";
  editingId=id;refreshSubjSelects();
  if(id){
-  const it=items.find(x=>x.id===id);if(!it)return;
-  $("#addHead").textContent="✏️ Sửa bài";
-  $("#aType").value=it.type;$("#aType").disabled=true;
-  $("#aTitle").value=it.title;$("#aDesc").value=it.desc;$("#aContent").value=it.content;$("#aUrl").value=it.url;
+  const it=type==="monhoc"?subjects.find(x=>x.id===id):items.find(x=>x.id===id);if(!it)return;
+  $("#addHead").textContent=type==="monhoc"?"✏️ Sửa môn học":"✏️ Sửa bài";
+  $("#aType").value=type==="monhoc"?"monhoc":it.type;$("#aType").disabled=true;
+  $("#aTitle").value=it.title;$("#aDesc").value=it.desc||"";$("#aContent").value=it.content||"";$("#aUrl").value=it.url||"";
   if(it.age)$("#aAge").value=it.age;if(it.field)$("#aField").value=it.field;if(it.subject)$("#aSubj").value=it.subject;
  } else {
   $("#addHead").textContent="✏️ Thêm mới";
@@ -621,9 +643,19 @@ function openForm(id,type,subject){
 $("#addForm").onsubmit=async e=>{
  e.preventDefault();
  const t=$("#aType").value,msg=$("#addMsg");
+ if(t==="monhoc"){
+  const subject={id:editingId||"",title:$("#aTitle").value.trim(),desc:$("#aDesc").value.trim(),date:new Date().toISOString().slice(0,10),author:"MinTou"};
+  if(subjects.some(s=>s.title.toLowerCase()===subject.title.toLowerCase()&&s.id!==editingId)){msg.className="msg err";msg.textContent="Môn học này đã tồn tại.";return}
+  try{
+   const saved=await apiRequest(editingId?"PUT":"POST",editingId,subject,SUBJECT_API_URL);
+   if(saved&&saved.id)subject.id=String(saved.id);
+  }catch(err){msg.className="msg err";msg.textContent="Không lưu được môn học: "+err.message;return}
+  if(editingId){const index=subjects.findIndex(s=>s.id===editingId);if(index>=0)subjects[index]=subject}
+  else subjects.unshift(subject);
+  closeAll();renderAll();toast(editingId?"Đã cập nhật môn học ✅":"Đã thêm môn học 🌟");goTab("tailieu");editingId=null;return;
+ }
  const it={id:editingId||"",type:t,title:$("#aTitle").value.trim(),age:(t==="giaoan"||t==="trochoi")?$("#aAge").value:"",field:t==="giaoan"?$("#aField").value:"",subject:(t==="tailieu"||t==="video"||t==="thamkhao")?$("#aSubj").value:"",desc:$("#aDesc").value.trim(),content:(t==="giaoan"||t==="tailieu")?$("#aContent").value:"",url:(t==="giaoan"||t==="tailieu"||t==="video"||t==="trochoi"||t==="thamkhao")?$("#aUrl").value.trim():"",date:new Date().toISOString().slice(0,10),author:"MinTou"};
  if((t==="giaoan"||t==="tailieu"||t==="video"||t==="trochoi"||t==="thamkhao")&&!/^https?:\/\//i.test(it.url)){msg.className="msg err";msg.textContent="Vui lòng nhập đường link bắt đầu bằng http:// hoặc https://";return}
- if(t==="monhoc"&&allSubjects().includes(it.title)&&!editingId){msg.className="msg err";msg.textContent="Môn học này đã tồn tại.";return}
  try{
   const saved=await apiRequest(editingId?"PUT":"POST",editingId,it);
   if(saved&&saved.id)it.id=String(saved.id);
@@ -637,6 +669,13 @@ $("#addForm").onsubmit=async e=>{
  if(t==="thamkhao"||t==="monhoc"){goTab("tailieu")}else goTab(t);
  editingId=null;
 };
+async function delSubject(id){
+ if(!isAdmin())return;
+ const subject=subjects.find(s=>s.id===id);if(!subject)return;
+ if(!confirm("Xóa môn học \""+subject.title+"\"? Các tài liệu đang gắn với tên môn này vẫn được giữ lại."))return;
+ try{await apiRequest("DELETE",id,null,SUBJECT_API_URL)}catch(e){toast("Không xóa được môn học: "+e.message);return}
+ subjects=subjects.filter(s=>s.id!==id);renderAll();toast("Đã xóa môn học 🗑");
+}
 async function delItem(id){
  if(!isAdmin())return;
  const it=items.find(x=>x.id===id);if(!it)return;
