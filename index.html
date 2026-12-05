@@ -7,7 +7,6 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&family=Quicksand:wght@500;600;700&display=swap" rel="stylesheet">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
 <style>
 :root{--pink:#FFB7C5;--blue:#A2D2FF;--mint:#B5EAD7;--cream:#FFF8E7;--white:#FFFFFF;--text:#4a4a68;--pink-d:#f08aa0;--blue-d:#6fb0ee;--mint-d:#7fcfb0;--shadow:0 8px 24px rgba(162,210,255,.35)}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -260,10 +259,6 @@ footer .adm{margin-top:12px;background:transparent;color:#a98c4a;font-weight:800
   <div class="field" id="wField"><label>Lĩnh vực phát triển</label><select id="aField"></select></div>
   <div class="field" id="wSubj"><label>Môn học</label><select id="aSubj"></select></div>
   <div class="field"><label id="lDesc">Mô tả ngắn</label><input id="aDesc" placeholder="Mô tả ngắn gọn nội dung"></div>
-  <div class="field" id="wFile"><label>📎 Tải file Word lên (.docx, .doc, .txt, .html)</label>
-   <input type="file" id="aFile" accept=".docx,.doc,.txt,.html,.htm">
-   <div class="hint">Nội dung file sẽ được đọc và đưa vào khung soạn thảo bên dưới để bạn chỉnh sửa. File .doc nhị phân cũ (Word 97-2003) cần được lưu lại thành .docx.</div>
-   <div class="msg" id="fileMsg"></div></div>
   <div class="field" id="wContent"><label>Nội dung (dán trực tiếp từ Word / Google Docs)</label>
    <textarea class="big" id="aContent" placeholder="Dán văn bản giáo án / tài liệu vào đây..."></textarea></div>
   <div class="field" id="wUrl"><label id="lUrl">Đường link</label><input id="aUrl" type="url" placeholder="https://..."><div class="hint" id="hUrl"></div></div>
@@ -319,7 +314,7 @@ footer .adm{margin-top:12px;background:transparent;color:#a98c4a;font-weight:800
 <div class="toast" id="toast"></div>
 
 <script>
-const SCRIPT_URL = "DÁN_LINK_APPS_SCRIPT_CỦA_BẠN_VÀO_ĐÂY";
+const API_URL = "https://6b14403afcefbeb981f45857.mockapi.io/api/v1/record";
 const ADMIN_PASSWORD = "1234";
 
 const AGES = ["Nhà trẻ 3-36 tháng","Mẫu giáo bé 3-4 tuổi","Mẫu giáo nhỡ 4-5 tuổi","Mẫu giáo lớn 5-6 tuổi"];
@@ -327,7 +322,6 @@ const FIELDS = ["Thể chất","Nhận thức","Ngôn ngữ","Tình cảm & Kỹ
 const BASE_SUBJECTS = ["Tâm lý học trẻ em","Giáo dục học mầm non","Phương pháp tạo hình","Âm nhạc","Dinh dưỡng trẻ em","Phát triển ngôn ngữ"];
 const TYPE_ICON = {giaoan:"📒",tailieu:"📚",video:"🎬",trochoi:"🎮",monhoc:"🗂",thamkhao:"🔗"};
 const THUMB_BG = ["#FFE1E8","#DCEEFF","#D9F6EA","#FFF1CC"];
-const USE_SHEET = !(!SCRIPT_URL || SCRIPT_URL.includes("DÁN_LINK"));
 const S = BASE_SUBJECTS;
 
 function mk(type,title,meta,desc,content,url,field){return {id:"s_"+type+"_"+Math.random().toString(36).slice(2,8),type,title,age:meta.age||"",field:field||"",subject:meta.subject||"",desc,content:content||"",url:url||"",date:"2026-11-20",author:"MinTou"}}
@@ -382,21 +376,24 @@ const isLogged=()=>!!LS.get("mt_session",null);
 function toast(t){const e=$("#toast");e.textContent=t;e.classList.add("show");clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove("show"),2800)}
 function allSubjects(){const extra=items.filter(i=>i.type==="monhoc").map(i=>i.title);return [...new Set([...BASE_SUBJECTS,...extra])]}
 
-/* ---------- Dữ liệu ---------- */
-function persist(){if(!USE_SHEET&&!LS.set("mt_items",items))toast("Bộ nhớ trình duyệt đầy, thay đổi có thể không được lưu.")}
-function sheetPost(obj){if(!USE_SHEET)return Promise.resolve();return fetch(SCRIPT_URL,{method:"POST",mode:"no-cors",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(obj)})}
+/* ---------- Dữ liệu API ---------- */
+async function apiRequest(method,id,data){
+ const response=await fetch(API_URL+(id?"/"+encodeURIComponent(id):""),{
+  method,
+  headers:{"Content-Type":"application/json"},
+  ...(data?{body:JSON.stringify(data)}:{})
+ });
+ if(!response.ok)throw new Error("API trả về lỗi "+response.status);
+ return method==="DELETE"?null:response.json();
+}
 async function loadData(){
- if(USE_SHEET){
-  try{
-   const r=await fetch(SCRIPT_URL);const d=await r.json();
-   const arr=Array.isArray(d)?d:(d.data||[]);
-   items=arr.map(x=>({id:String(x.id||Math.random()),type:x.type||x.loai||"giaoan",title:x.title||x.tieude||"",age:x.age||x.dotuoi||"",field:x.field||x.linhvuc||"",subject:x.subject||x.monhoc||"",desc:x.desc||x.mota||"",content:x.content||x.noidung||"",url:x.url||x.link||"",date:x.date||"",author:x.author||"MinTou"}));
-   if(!items.length)items=[...SAMPLES];
-  }catch(e){items=[...SAMPLES];toast("Không tải được Google Sheets, đang dùng dữ liệu mẫu.")}
- } else {
-  const saved=LS.get("mt_items",null);
-  items=saved||[...LS.get("mt_posts",[]),...SAMPLES];
- }
+ try{
+  const response=await fetch(API_URL);
+  if(!response.ok)throw new Error("API trả về lỗi "+response.status);
+  const data=await response.json();
+  const arr=Array.isArray(data)?data:(data.data||[]);
+  items=arr.map(x=>({id:String(x.id||""),type:x.type||"giaoan",title:x.title||"",age:x.age||"",field:x.field||"",subject:x.subject||"",desc:x.desc||"",content:x.content||"",url:x.url||"",date:x.date||"",author:x.author||"MinTou"}));
+ }catch(e){items=[];toast("Không tải được dữ liệu từ API. Hãy kiểm tra kết nối rồi tải lại trang.")}
  renderAll();
 }
 
@@ -426,7 +423,7 @@ function card(it,i){
  if(it.field)tags.push(`<span class="tag">${esc(it.field)}</span>`);
  if(it.subject)tags.push(`<span class="tag b">${esc(it.subject)}</span>`);
  let actions=`<button class="btn btn-blue" data-view="${esc(it.id)}">👀 Xem chi tiết</button>`;
- if(it.type==="giaoan"||it.type==="tailieu")actions+=`<button class="btn btn-pink ${isLogged()?"":"locked"}" data-dl="${esc(it.id)}">${isLogged()?"⬇ Tải file Word (.doc)":"🔒 Đăng nhập để tải"}</button>`;
+ if((it.type==="giaoan"||it.type==="tailieu")&&it.url)actions+=`<a class="btn btn-pink" href="${esc(safeUrl(it.url))}" target="_blank" rel="noopener">🔗 Mở tài liệu</a>`;
  if(it.type==="trochoi")actions+=`<button class="btn btn-mint" data-play="${esc(it.id)}">⛶ Chơi toàn màn hình</button>`;
  if(it.type==="video")actions+=`<a class="btn btn-mint" href="${esc(safeUrl(it.url))}" target="_blank" rel="noopener">▶ Mở YouTube</a>`;
  actions+=adminBtns(it);
@@ -493,7 +490,7 @@ function viewItem(id){
  let body="",act="";
  if(it.type==="giaoan"||it.type==="tailieu"){
   body=`<div class="reader">${esc(it.content||"(Chưa có nội dung)")}</div>`;
-  act=`<button class="btn btn-pink ${isLogged()?"":"locked"}" data-dl="${esc(it.id)}">${isLogged()?"⬇ Tải file Word (.doc)":"🔒 Đăng nhập để tải file Word"}</button>`;
+  if(it.url)act=`<a class="btn btn-pink" style="text-decoration:none" href="${esc(safeUrl(it.url))}" target="_blank" rel="noopener">🔗 Mở tài liệu</a>`;
  } else if(it.type==="video"){
   const y=ytId(it.url);
   body=y?`<div class="embed"><iframe src="https://www.youtube.com/embed/${y}" allowfullscreen loading="lazy"></iframe></div>`:`<div class="reader">Video này chưa có link nhúng trực tiếp. Hãy bấm nút bên dưới để mở trên YouTube.</div>`;
@@ -504,21 +501,9 @@ function viewItem(id){
  }
  $("#vBody").innerHTML=body;$("#vActions").innerHTML=act;open("#mView");
 }
-function downloadDoc(id){
- if(!isLogged()){toast("Vui lòng đăng nhập để tải file nhé!");openAuth();return}
- const it=items.find(x=>x.id===id);if(!it)return;
- const paras=String(it.content||"").split(/\n/).map(l=>l.trim()?`<p style="margin:0 0 6pt">${esc(l)}</p>`:`<p>&nbsp;</p>`).join("");
- const html=`<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>${esc(it.title)}</title><!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom></w:WordDocument></xml><![endif]--><style>body{font-family:'Times New Roman',serif;font-size:14pt;line-height:1.5}h1{font-size:18pt;text-align:center;color:#c2476a}.m{color:#555;font-size:11pt;text-align:center}</style></head><body><h1>${esc(it.title)}</h1><p class="m">${esc([it.age,it.field,it.subject].filter(Boolean).join(" • "))}</p><hr>${paras}<hr><p class="m">Góc nhỏ của MinTou – SPMN, ĐH Đồng Tháp</p></body></html>`;
- const blob=new Blob(["\ufeff",html],{type:"application/msword;charset=utf-8"});
- const a=document.createElement("a");a.href=URL.createObjectURL(blob);
- a.download=(it.title.replace(/[\\/:*?"<>|]+/g,"").trim()||"tai-lieu")+".doc";
- document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1500);
- toast("Đã tải file Word xuống máy 🎉");
-}
 document.addEventListener("click",e=>{
  let b;
  if(b=e.target.closest("[data-view]"))return viewItem(b.dataset.view);
- if(b=e.target.closest("[data-dl]"))return downloadDoc(b.dataset.dl);
  if(b=e.target.closest("[data-play]"))return playGame(b.dataset.play);
  if(b=e.target.closest("[data-edit]")){e.preventDefault();return openForm(b.dataset.edit)}
  if(b=e.target.closest("[data-del]")){e.preventDefault();return delItem(b.dataset.del)}
@@ -609,17 +594,16 @@ function syncForm(){
  $("#wField").classList.toggle("hidden",t!=="giaoan");
  $("#wSubj").classList.toggle("hidden",!(t==="tailieu"||t==="video"||t==="thamkhao"));
  $("#wContent").classList.toggle("hidden",!(t==="giaoan"||t==="tailieu"));
- $("#wFile").classList.toggle("hidden",!(t==="giaoan"||t==="tailieu"));
- $("#wUrl").classList.toggle("hidden",!(t==="video"||t==="trochoi"||t==="thamkhao"));
+ $("#wUrl").classList.toggle("hidden",!(t==="giaoan"||t==="tailieu"||t==="video"||t==="trochoi"||t==="thamkhao"));
  $("#lTitle").textContent=t==="monhoc"?"Tên môn học":t==="thamkhao"?"Tên tài liệu / trang web":"Tiêu đề";
  $("#lDesc").textContent=t==="trochoi"?"Hướng dẫn luật chơi":t==="thamkhao"?"Ghi chú về tài liệu":"Mô tả ngắn";
- $("#lUrl").textContent=t==="video"?"Link YouTube":t==="thamkhao"?"Đường liên kết (website, Google Drive, PDF...)":"Link trò chơi (Canva, Wordwall, PowerPoint...)";
+ $("#lUrl").textContent=(t==="giaoan"||t==="tailieu")?"Link tài liệu (Google Drive, PDF, website...)":t==="video"?"Link YouTube":t==="thamkhao"?"Đường liên kết (website, Google Drive, PDF...)":"Link trò chơi (Canva, Wordwall, PowerPoint...)";
  $("#hUrl").textContent=t==="video"?"Dán link dạng youtube.com/watch?v=... hoặc youtu.be/...":"Phải bắt đầu bằng http:// hoặc https://";
 }
 $("#aType").onchange=syncForm;
 function openForm(id,type,subject){
  if(!isAdmin()){toast("Chỉ người quản lý mới chỉnh sửa được.");return}
- $("#addForm").reset();$("#addMsg").textContent="";$("#fileMsg").textContent="";
+ $("#addForm").reset();$("#addMsg").textContent="";
  editingId=id;refreshSubjSelects();
  if(id){
   const it=items.find(x=>x.id===id);if(!it)return;
@@ -637,15 +621,18 @@ function openForm(id,type,subject){
 $("#addForm").onsubmit=async e=>{
  e.preventDefault();
  const t=$("#aType").value,msg=$("#addMsg");
- const it={id:editingId||"u_"+Date.now(),type:t,title:$("#aTitle").value.trim(),age:(t==="giaoan"||t==="trochoi")?$("#aAge").value:"",field:t==="giaoan"?$("#aField").value:"",subject:(t==="tailieu"||t==="video"||t==="thamkhao")?$("#aSubj").value:"",desc:$("#aDesc").value.trim(),content:(t==="giaoan"||t==="tailieu")?$("#aContent").value:"",url:(t==="video"||t==="trochoi"||t==="thamkhao")?$("#aUrl").value.trim():"",date:new Date().toISOString().slice(0,10),author:"MinTou"};
- if((t==="video"||t==="trochoi"||t==="thamkhao")&&!/^https?:\/\//i.test(it.url)){msg.className="msg err";msg.textContent="Vui lòng dán đường link bắt đầu bằng http:// hoặc https://";return}
+ const it={id:editingId||"",type:t,title:$("#aTitle").value.trim(),age:(t==="giaoan"||t==="trochoi")?$("#aAge").value:"",field:t==="giaoan"?$("#aField").value:"",subject:(t==="tailieu"||t==="video"||t==="thamkhao")?$("#aSubj").value:"",desc:$("#aDesc").value.trim(),content:(t==="giaoan"||t==="tailieu")?$("#aContent").value:"",url:(t==="giaoan"||t==="tailieu"||t==="video"||t==="trochoi"||t==="thamkhao")?$("#aUrl").value.trim():"",date:new Date().toISOString().slice(0,10),author:"MinTou"};
+ if((t==="giaoan"||t==="tailieu"||t==="video"||t==="trochoi"||t==="thamkhao")&&!/^https?:\/\//i.test(it.url)){msg.className="msg err";msg.textContent="Vui lòng nhập đường link bắt đầu bằng http:// hoặc https://";return}
  if(t==="monhoc"&&allSubjects().includes(it.title)&&!editingId){msg.className="msg err";msg.textContent="Môn học này đã tồn tại.";return}
- try{await sheetPost({action:editingId?"update":"add",...it})}catch(err){msg.className="msg err";msg.textContent="Không gửi được lên Google Sheets.";return}
+ try{
+  const saved=await apiRequest(editingId?"PUT":"POST",editingId,it);
+  if(saved&&saved.id)it.id=String(saved.id);
+ }catch(err){msg.className="msg err";msg.textContent="Không lưu được lên API: "+err.message;return}
  if(editingId){const i=items.findIndex(x=>x.id===editingId);const old=items[i];
-  if(old.type==="monhoc"&&old.title!==it.title)items.forEach(x=>{if(x.subject===old.title)x.subject=it.title});
-  items[i]=it}
+  if(old&&old.type==="monhoc"&&old.title!==it.title)items.forEach(x=>{if(x.subject===old.title)x.subject=it.title});
+  if(i>=0)items[i]=it}
  else items.unshift(it);
- persist();closeAll();renderAll();
+ closeAll();renderAll();
  toast(editingId?"Đã cập nhật ✅":"Đã lưu 🌟");
  if(t==="thamkhao"||t==="monhoc"){goTab("tailieu")}else goTab(t);
  editingId=null;
@@ -655,35 +642,9 @@ async function delItem(id){
  const it=items.find(x=>x.id===id);if(!it)return;
  const extra=it.type==="monhoc"?"\nCác tài liệu tham khảo của môn này vẫn được giữ lại.":"";
  if(!confirm("Xóa \""+it.title+"\"?"+extra))return;
- try{await sheetPost({action:"delete",id})}catch(e){toast("Không gửi được lệnh xóa lên Google Sheets.");return}
- items=items.filter(x=>x.id!==id);persist();renderAll();toast("Đã xóa 🗑");
+ try{await apiRequest("DELETE",id)}catch(e){toast("Không xóa được trên API: "+e.message);return}
+ items=items.filter(x=>x.id!==id);renderAll();toast("Đã xóa 🗑");
 }
-
-/* ---------- Upload file Word ---------- */
-function htmlToText(h){
- const t=h.replace(/<style[\s\S]*?<\/style>/gi,"").replace(/<head[\s\S]*?<\/head>/gi,"").replace(/<!--[\s\S]*?-->/g,"").replace(/<\/(p|div|h\d|li|tr)>|<br\s*\/?>/gi,"\n").replace(/<[^>]+>/g,"");
- const ta=document.createElement("textarea");ta.innerHTML=t;
- return ta.value.replace(/\n{3,}/g,"\n\n").trim();
-}
-$("#aFile").onchange=async e=>{
- const f=e.target.files[0],m=$("#fileMsg");if(!f)return;
- const ext=f.name.split(".").pop().toLowerCase();let text="";
- try{
-  if(ext==="docx"){
-   if(typeof mammoth==="undefined")throw new Error("Chưa tải được thư viện đọc .docx (cần internet).");
-   text=(await mammoth.extractRawText({arrayBuffer:await f.arrayBuffer()})).value.trim();
-  } else {
-   const raw=await f.text();
-   if(raw.includes("\u0000")||raw.startsWith("\u00d0\u00cf"))throw new Error("File .doc nhị phân cũ không đọc được. Hãy mở bằng Word và lưu lại thành .docx.");
-   text=/<html|<body|<p[\s>]/i.test(raw)?htmlToText(raw):raw.trim();
-  }
-  if(!text)throw new Error("File không có nội dung văn bản.");
-  $("#aContent").value=text;
-  if(!$("#aTitle").value)$("#aTitle").value=f.name.replace(/\.[^.]+$/,"");
-  m.className="msg ok";m.textContent="✔ Đã đọc "+f.name+" ("+text.length+" ký tự). Bạn có thể chỉnh sửa lại bên dưới.";
- }catch(err){m.className="msg err";m.textContent=err.message}
- e.target.value="";
-};
 
 /* ---------- Đổi ảnh đại diện / ảnh bìa ---------- */
 function applyImgs(){
