@@ -201,6 +201,7 @@ footer .adm{margin-top:12px;background:transparent;color:#a98c4a;font-weight:800
   <div class="filters">
    <div class="row"><input class="q" type="search" placeholder="🔍 Tìm theo từ khóa..."><button class="chip reset" type="button">↺ Xóa bộ lọc</button></div>
    <div class="row"><span class="lbl">Độ tuổi:</span><span id="fAge"></span></div>
+   <div class="row"><span class="lbl">Chủ đề:</span><span id="fTopic"></span></div>
    <div class="row"><span class="lbl">Lĩnh vực:</span><span id="fField"></span></div>
   </div>
   <div class="grid" id="g-giaoan"></div>
@@ -258,6 +259,7 @@ footer .adm{margin-top:12px;background:transparent;color:#a98c4a;font-weight:800
    </select></div>
   <div class="field"><label id="lTitle">Tiêu đề</label><input id="aTitle" required placeholder="Ví dụ: Bé làm quen với số 1, 2, 3"></div>
   <div class="field" id="wAge"><label>Độ tuổi</label><select id="aAge"></select></div>
+  <div class="field hidden" id="wTopic"><label>Chủ đề</label><select id="aTopic"></select></div>
   <div class="field" id="wField"><label>Lĩnh vực phát triển</label><select id="aField"></select></div>
   <div class="field" id="wSubj"><label>Môn học</label><select id="aSubj"></select></div>
   <div class="field"><label id="lDesc">Mô tả ngắn</label><input id="aDesc" placeholder="Mô tả ngắn gọn nội dung"></div>
@@ -322,6 +324,7 @@ const ADMIN_PASSWORD = "1234";
 
 const AGES = ["Nhà trẻ 3-36 tháng","Mẫu giáo bé 3-4 tuổi","Mẫu giáo nhỡ 4-5 tuổi","Mẫu giáo lớn 5-6 tuổi"];
 const FIELDS = ["Thể chất","Nhận thức","Ngôn ngữ","Tình cảm & Kỹ năng xã hội","Thẩm mỹ"];
+const TOPICS = ["Trường mầm non","Bản thân","Gia đình","Nghề nghiệp","Giao thông","Thế giới thực vật","Thế giới động vật","Nước và hiện tượng tự nhiên","Quê hương – Đất nước – Bác Hồ","Trường tiểu học"];
 const BASE_SUBJECTS = ["Tâm lý học trẻ em","Giáo dục học mầm non","Phương pháp tạo hình","Âm nhạc","Dinh dưỡng trẻ em","Phát triển ngôn ngữ"];
 const TYPE_ICON = {giaoan:"📒",tailieu:"📚",video:"🎬",trochoi:"🎮",monhoc:"🗂",thamkhao:"🔗"};
 const THUMB_BG = ["#FFE1E8","#DCEEFF","#D9F6EA","#FFF1CC"];
@@ -368,7 +371,7 @@ const SAMPLES = [
 
 let items=[];
 let subjects=[];
-let state={age:"Tất cả",field:"Tất cả",subj:"Tất cả",vsubj:"Tất cả",tage:"Tất cả",q:""};
+let state={age:"Tất cả",topic:"Tất cả",field:"Tất cả",subj:"Tất cả",vsubj:"Tất cả",tage:"Tất cả",q:""};
 let editingId=null;
 const $=s=>document.querySelector(s);
 const $$=s=>[...document.querySelectorAll(s)];
@@ -396,7 +399,7 @@ async function loadData(){
   if(!response.ok)throw new Error("API trả về lỗi "+response.status);
   const data=await response.json();
   const arr=Array.isArray(data)?data:(data.data||[]);
-  items=arr.filter(x=>x.type!=="monhoc").map(x=>({id:String(x.id||""),type:x.type||"giaoan",title:x.title||"",age:x.age||"",field:x.field||"",subject:x.subject||"",desc:x.desc||"",content:x.content||"",url:x.url||"",date:x.date||"",author:x.author||"MinTou"}));
+  items=arr.filter(x=>x.type!=="monhoc").map(x=>({id:String(x.id||""),type:x.type||"giaoan",title:x.title||"",age:x.age||"",topic:x.topic||"",field:x.field||"",subject:x.subject||"",desc:x.desc||"",content:x.content||"",url:x.url||"",date:x.date||"",author:x.author||"MinTou"}));
  }catch(e){items=[];toast("Không tải được dữ liệu từ API. Hãy kiểm tra kết nối rồi tải lại trang.")}
  try{
   const response=await fetch(SUBJECT_API_URL);
@@ -422,7 +425,7 @@ document.addEventListener("change",e=>{
 document.addEventListener("click",e=>{
  const c=e.target.closest(".chip[data-k]");
  if(c){state[c.dataset.k]=c.dataset.v;renderAll();return}
- if(e.target.closest(".reset")){state={age:"Tất cả",field:"Tất cả",subj:"Tất cả",vsubj:"Tất cả",tage:"Tất cả",q:""};$$(".q").forEach(i=>i.value="");renderAll()}
+ if(e.target.closest(".reset")){state={age:"Tất cả",topic:"Tất cả",field:"Tất cả",subj:"Tất cả",vsubj:"Tất cả",tage:"Tất cả",q:""};$$(".q").forEach(i=>i.value="");renderAll()}
 });
 $$(".q").forEach(i=>i.addEventListener("input",()=>{state.q=i.value.trim().toLowerCase();$$(".q").forEach(o=>{if(o!==i)o.value=i.value});renderAll()}));
 const qMatch=it=>!state.q||[it.title,it.desc,it.content,it.subject,it.age,it.field].join(" ").toLowerCase().includes(state.q);
@@ -438,6 +441,7 @@ function card(it,i){
  } else thumb=`<div class="thumb" style="background:${bg}">${TYPE_ICON[it.type]}<span class="deco" style="right:12px;top:8px;font-size:1.2rem">⭐</span></div>`;
  const tags=[];
  if(it.age)tags.push(`<span class="tag p">${esc(it.age)}</span>`);
+ if(it.topic)tags.push(`<span class="tag b">${esc(it.topic)}</span>`);
  if(it.field)tags.push(`<span class="tag">${esc(it.field)}</span>`);
  if(it.subject)tags.push(`<span class="tag b">${esc(it.subject)}</span>`);
  let actions=`<button class="btn btn-blue" data-view="${esc(it.id)}">👀 Xem chi tiết</button>`;
@@ -469,13 +473,13 @@ function refreshSubjSelects(){
 }
 function renderAll(){
  const subs=allSubjects();
- chips($("#fAge"),AGES,"age");chips($("#fField"),FIELDS,"field","f");
+ chips($("#fAge"),AGES,"age");chips($("#fTopic"),TOPICS,"topic");chips($("#fField"),FIELDS,"field","f");
  selectFilter($("#fSubj"),subs,"subj");selectFilter($("#fVSubj"),subs,"vsubj");
  chips($("#fTAge"),AGES,"tage");
  const by=t=>items.filter(i=>i.type===t);
  $("#cntGA").textContent=by("giaoan").length;
  $("#cntTL").textContent=by("tailieu").length;
- fill("giaoan",by("giaoan").filter(i=>(state.age==="Tất cả"||i.age===state.age)&&(state.field==="Tất cả"||i.field===state.field)&&qMatch(i)));
+ fill("giaoan",by("giaoan").filter(i=>(state.age==="Tất cả"||i.age===state.age)&&(state.topic==="Tất cả"||i.topic===state.topic)&&(state.topic==="Tất cả"||i.topic===state.topic)&&(state.field==="Tất cả"||i.field===state.field)&&qMatch(i)));
  fill("tailieu",by("tailieu").filter(i=>(state.subj==="Tất cả"||i.subject===state.subj)&&qMatch(i)));
  fill("video",by("video").filter(i=>(state.vsubj==="Tất cả"||i.subject===state.vsubj)&&qMatch(i)));
  fill("trochoi",by("trochoi").filter(i=>(state.tage==="Tất cả"||i.age===state.tage)&&qMatch(i)));
@@ -504,7 +508,7 @@ document.addEventListener("keydown",e=>{if(e.key==="Escape"){closeAll();closeGam
 function viewItem(id){
  const it=items.find(x=>x.id===id);if(!it)return;
  $("#vTitle").textContent=TYPE_ICON[it.type]+" "+it.title;
- $("#vTags").innerHTML=[it.age&&`<span class="tag p">${esc(it.age)}</span>`,it.field&&`<span class="tag">${esc(it.field)}</span>`,it.subject&&`<span class="tag b">${esc(it.subject)}</span>`].filter(Boolean).join("");
+ $("#vTags").innerHTML=[it.age&&`<span class="tag p">${esc(it.age)}</span>`,it.topic&&`<span class="tag b">${esc(it.topic)}</span>`,it.field&&`<span class="tag">${esc(it.field)}</span>`,it.subject&&`<span class="tag b">${esc(it.subject)}</span>`].filter(Boolean).join("");
  $("#vDesc").textContent=it.type==="trochoi"?"":it.desc;
  let body="",act="";
  if(it.type==="giaoan"||it.type==="tailieu"){
@@ -609,10 +613,11 @@ $("#addRefBtn").onclick=()=>openForm(null,"thamkhao");
 /* ---------- Form thêm / sửa ---------- */
 let savingItem=false;
 function fillSel(el,list){el.innerHTML=list.map(v=>`<option>${esc(v)}</option>`).join("")}
-fillSel($("#aAge"),AGES);fillSel($("#aField"),FIELDS);
+fillSel($("#aAge"),AGES);$("#aTopic").innerHTML='<option value="">Để trống</option>'+TOPICS.map(v=>`<option>${esc(v)}</option>`).join("");fillSel($("#aField"),FIELDS);
 function syncForm(){
  const t=$("#aType").value;
  $("#wAge").classList.toggle("hidden",!(t==="giaoan"||t==="trochoi"));
+ $("#wTopic").classList.toggle("hidden",!(t==="giaoan"||t==="tailieu"));
  $("#wField").classList.toggle("hidden",t!=="giaoan");
  $("#wSubj").classList.toggle("hidden",!(t==="tailieu"||t==="video"||t==="thamkhao"));
  $("#wContent").classList.toggle("hidden",!(t==="giaoan"||t==="tailieu"));
@@ -632,7 +637,7 @@ function openForm(id,type,subject){
   $("#addHead").textContent=type==="monhoc"?"✏️ Sửa môn học":"✏️ Sửa bài";
   $("#aType").value=type==="monhoc"?"monhoc":it.type;$("#aType").disabled=true;
   $("#aTitle").value=it.title;$("#aDesc").value=it.desc||"";$("#aContent").value=it.content||"";$("#aUrl").value=it.url||"";
-  if(it.age)$("#aAge").value=it.age;if(it.field)$("#aField").value=it.field;if(it.subject)$("#aSubj").value=it.subject;
+  if(it.age)$("#aAge").value=it.age;if(it.topic)$("#aTopic").value=it.topic;if(it.field)$("#aField").value=it.field;if(it.subject)$("#aSubj").value=it.subject;
  } else {
   $("#addHead").textContent="✏️ Thêm mới";
   $("#aType").disabled=false;$("#aType").value=type||"giaoan";
@@ -654,7 +659,7 @@ $("#addForm").onsubmit=async e=>{
   else subjects.unshift(subject);
   closeAll();renderAll();toast(editingId?"Đã cập nhật môn học ✅":"Đã thêm môn học 🌟");goTab("tailieu");editingId=null;return;
  }
- const it={id:editingId||"",type:t,title:$("#aTitle").value.trim(),age:(t==="giaoan"||t==="trochoi")?$("#aAge").value:"",field:t==="giaoan"?$("#aField").value:"",subject:(t==="tailieu"||t==="video"||t==="thamkhao")?$("#aSubj").value:"",desc:$("#aDesc").value.trim(),content:(t==="giaoan"||t==="tailieu")?$("#aContent").value:"",url:(t==="giaoan"||t==="tailieu"||t==="video"||t==="trochoi"||t==="thamkhao")?$("#aUrl").value.trim():"",date:new Date().toISOString().slice(0,10),author:"MinTou"};
+ const it={id:editingId||"",type:t,title:$("#aTitle").value.trim(),age:(t==="giaoan"||t==="trochoi")?$("#aAge").value:"",topic:(t==="giaoan"||t==="tailieu")?$("#aTopic").value:"",field:t==="giaoan"?$("#aField").value:"",subject:(t==="tailieu"||t==="video"||t==="thamkhao")?$("#aSubj").value:"",desc:$("#aDesc").value.trim(),content:(t==="giaoan"||t==="tailieu")?$("#aContent").value:"",url:(t==="giaoan"||t==="tailieu"||t==="video"||t==="trochoi"||t==="thamkhao")?$("#aUrl").value.trim():"",date:new Date().toISOString().slice(0,10),author:"MinTou"};
  if((t==="giaoan"||t==="tailieu"||t==="video"||t==="trochoi"||t==="thamkhao")&&!/^https?:\/\//i.test(it.url)){msg.className="msg err";msg.textContent="Vui lòng nhập đường link bắt đầu bằng http:// hoặc https://";return}
  try{
   const saved=await apiRequest(editingId?"PUT":"POST",editingId,it);
